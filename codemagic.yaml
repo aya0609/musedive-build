@@ -1,0 +1,43 @@
+workflows:
+  musedive-unsigned:
+    name: MuseDive unsigned IPA build
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: 27.2
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Clone upstream MuseDive
+        script: |
+          git clone --depth 1 https://github.com/notef-neighbor/musedive-iphone src
+          cd src && git rev-parse HEAD
+          xcodebuild -version
+      - name: Fetch Muse pixel source
+        script: cd src && bash Scripts/fetch-muse-pixel.sh
+      - name: Build unsigned
+        script: |
+          cd src
+          xcodebuild -project AdvPilot.xcodeproj -scheme AdvPilot -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: Package IPA variants
+        script: |
+          cd src
+          APP=$(find build -name 'AdvPilot.app' -path '*Release-iphoneos*' | head -1)
+          echo "APP=$APP"
+          ls "$APP/PlugIns" || true
+          mkdir -p Payload "$CM_BUILD_DIR/out"
+          cp -R "$APP" Payload/
+          zip -qry "$CM_BUILD_DIR/out/MuseDive-unsigned-full.ipa" Payload
+          rm -rf Payload/AdvPilot.app/PlugIns/*Widget*.appex Payload/AdvPilot.app/PlugIns/*widget*.appex
+          ls Payload/AdvPilot.app/PlugIns || true
+          zip -qry "$CM_BUILD_DIR/out/MuseDive-unsigned-nowidget.ipa" Payload
+          ls -lh "$CM_BUILD_DIR/out"
+    artifacts:
+      - out/*.ipa
