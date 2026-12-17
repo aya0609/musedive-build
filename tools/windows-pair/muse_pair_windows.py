@@ -504,7 +504,7 @@ async def run_ble(pairer: Pairer, name: str, timeout: float):
     from bless import (BlessServer, GATTAttributePermissions,
                        GATTCharacteristicProperties)
 
-    server = BlessServer(name=name)
+    server = BlessServer(name=name, name_overwrite=True)
     tx_queue = asyncio.Queue()
 
     async def send_bytes(chunk: bytes):
@@ -512,9 +512,11 @@ async def run_ble(pairer: Pairer, name: str, timeout: float):
 
     pairer.send_bytes = send_bytes
 
+    _loop = asyncio.get_running_loop()
+
     def write_request(characteristic, value, **kwargs):
         data = bytes(value)
-        asyncio.get_running_loop().create_task(pairer.feed_packet(data))
+        asyncio.run_coroutine_threadsafe(pairer.feed_packet(data), _loop)
 
     def read_request(characteristic, **kwargs):
         return characteristic.value or bytearray()
